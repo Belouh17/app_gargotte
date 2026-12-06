@@ -1,0 +1,6 @@
+{
+  "appId": "mg.livra.mobile",
+  "appName": "Livra",
+  "webDir": "dist",
+  "bundledWebRuntime": false
+}

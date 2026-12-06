@@ -1,0 +1,68 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    match /deliveries/{deliveryId} {
+      allow read: if signedIn();
+
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly([
+          'clientName', 'phone', 'address', 'notes', 'amount', 'status',
+          'createdBy', 'createdAt', 'updatedAt', 'proofUrl', 'proofPath', 'deliveredAt'
+        ])
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.clientName is string
+        && request.resource.data.clientName.size() > 0
+        && request.resource.data.phone is string
+        && request.resource.data.phone.size() > 0
+        && request.resource.data.address is string
+        && request.resource.data.address.size() > 0
+        && request.resource.data.notes is string
+        && (request.resource.data.amount == null || request.resource.data.amount is number)
+        && request.resource.data.status == 'pending'
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.proofUrl == null
+        && request.resource.data.proofPath == null
+        && request.resource.data.deliveredAt == null;
+
+      allow update: if signedIn()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status', 'updatedAt', 'proofUrl', 'proofPath', 'deliveredAt'
+        ])
+        && request.resource.data.updatedAt is timestamp
+        && (
+          (resource.data.status == 'pending'
+            && request.resource.data.status == 'in_transit')
+          || (resource.data.status == 'pending'
+            && request.resource.data.status == 'failed')
+          || (resource.data.status == 'failed'
+            && request.resource.data.status == 'pending')
+          || (resource.data.status == 'in_transit'
+            && request.resource.data.status == 'failed')
+          || (resource.data.status == 'in_transit'
+            && request.resource.data.status == 'delivered'
+            && request.resource.data.proofUrl is string
+            && request.resource.data.proofPath is string
+            && request.resource.data.proofPath.matches(
+              'delivery-proofs/' + deliveryId + '/' + request.auth.uid + '/.*'
+            )
+            && request.resource.data.deliveredAt is timestamp)
+        );
+    }
+
+    match /users/{userId} {
+      allow read: if signedIn() && request.auth.uid == userId;
+      allow create, update: if signedIn()
+        && request.auth.uid == userId
+        && request.resource.data.keys().hasOnly(['pushTokens', 'updatedAt'])
+        && request.resource.data.pushTokens is list
+        && request.resource.data.pushTokens.size() <= 20
+        && request.resource.data.updatedAt is timestamp;
+    }
+  }
+}

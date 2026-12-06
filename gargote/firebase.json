@@ -1,0 +1,14 @@
+{
+  "functions": [
+    {
+      "source": "backend/functions",
+      "codebase": "default"
+    }
+  ],
+  "firestore": {
+    "rules": "database/firestore.rules"
+  },
+  "storage": {
+    "rules": "database/storage.rules"
+  }
+}

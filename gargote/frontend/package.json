@@ -1,18 +1,29 @@
 {
-  "name": "gargote-frontend",
+  "name": "livra-mobile",
   "private": true,
   "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "android:sync": "npm run build && cap sync android",
+    "android:open": "cap open android"
   },
   "dependencies": {
+    "@capacitor/android": "^7.4.3",
+    "@capacitor/core": "^7.4.3",
+    "@capacitor/push-notifications": "^7.0.2",
+    "firebase": "^13.4.0",
     "vue": "^3.5.13"
   },
   "devDependencies": {
+    "@capacitor/cli": "^7.4.3",
     "@vitejs/plugin-vue": "^5.2.1",
     "vite": "^6.0.7"
+  },
+  "overrides": {
+    "@grpc/grpc-js": "^1.14.7",
+    "tar": "^8.1.2"
   }
 }

@@ -1,165 +1,92 @@
-# Gargote — TP fil rouge : base de données, API REST et Vue.js
+# Livra — application mobile de gestion des livraisons
 
-Bao tient une gargote à Analakely. Il veut une petite application pour afficher sa carte, prendre les commandes en salle et suivre ce qu’il encaisse.
+Livra remplace l’application de gestion de restaurant Gargote par une application mobile destinée au suivi des colis. L’interface est construite avec Vue 3 et Vite, empaquetée en APK Android avec Capacitor, et utilise Firebase pour l’authentification, les données, les photos et les notifications.
 
-Le code fourni **fonctionne déjà** : on peut gérer la carte, passer une commande et consulter l’historique. Votre travail consiste à le faire évoluer, niveau par niveau, comme on le fait dans une vraie équipe : on ne repart jamais de zéro, on lit le code existant, on respecte son organisation et on l’étend.
+## Fonctionnalités
 
-| Niveau | Fichier | Thème | Durée indicative |
-|---|---|---|---|
-| 0 | [`tp/00-prise-en-main.md`](tp/00-prise-en-main.md) | Installer, lancer, comprendre le code | 1 h 30 |
-| 1 | [`tp/01-niveau-1-la-carte.md`](tp/01-niveau-1-la-carte.md) | Enrichir la carte | 3 h |
-| 2 | [`tp/02-niveau-2-le-service.md`](tp/02-niveau-2-le-service.md) | Serveurs, statuts et paiement | 4 h |
-| 3 | [`tp/03-niveau-3-stock-et-tableau-de-bord.md`](tp/03-niveau-3-stock-et-tableau-de-bord.md) | Stock, recettes et chiffres | 5 h |
+- Connexion et création de compte avec Firebase Authentication (e-mail / mot de passe).
+- Création et suivi des livraisons : destinataire, téléphone, adresse, instructions et montant à encaisser.
+- Liste filtrable, compteurs et fiche détaillée en temps réel avec Cloud Firestore.
+- Parcours de statut : à préparer → en livraison → livrée, avec possibilité de signaler un échec.
+- Une photo JPG, PNG ou WebP (5 Mo maximum) est obligatoire pour confirmer une livraison. Les fichiers sont stockés dans Firebase Storage.
+- Notifications push Android lors de la création d’une livraison ou d’un changement de statut, via Firebase Cloud Functions et FCM.
+- Interface responsive prévue pour l’utilisation sur téléphone.
 
-Chaque niveau touche **toutes les couches** de l’application : schéma relationnel, données de test, code métier, validations, composants Vue et CSS.
+## Structure
 
----
-
-## 1. Prérequis
-
-| Outil | Version | Vérifier |
-|---|---|---|
-| PostgreSQL | 13 ou plus | `psql --version` |
-| PHP | 8.1 ou plus, extensions `pgsql`, `intl`, `mbstring` | `php -v` puis `php -m` |
-| Node.js | 18 ou plus | `node -v` |
-| Un client HTTP | `curl`, Thunder Client (VS Code) ou Postman | |
-
-Le dossier `backend/vendor` est fourni : **pas besoin de Composer ni d’Internet** pour lancer l’API. Seul `npm install` (frontend) demande une connexion la première fois.
-
-## 2. Installation
-
-### 2.1 La base de données
-
-```bash
-# En tant qu'administrateur PostgreSQL
-sudo -u postgres psql -c "CREATE USER gargote WITH PASSWORD 'gargote';"
-sudo -u postgres psql -c "CREATE DATABASE gargote OWNER gargote;"
-
-# Création des tables et des données de démonstration
-cd database
-psql -h localhost -U gargote -d gargote -f 01_schema.sql -f 02_donnees.sql
+```text
+gargote/
+├── frontend/                    Application Vue 3 + Capacitor
+│   ├── src/App.vue              Connexion, tableau de bord, formulaires et fiches
+│   ├── src/services/            Firebase Auth, Firestore, Storage et notifications
+│   ├── .env.example             Variables publiques de configuration Firebase
+│   └── capacitor.config.json    Configuration Android
+├── backend/functions/           Cloud Functions Firebase (notifications)
+├── database/
+│   ├── firestore.rules          Autorisations et transitions de statut
+│   └── storage.rules            Contrôle des preuves photo
+└── firebase.json                Configuration de déploiement Firebase
 ```
 
-Sous Windows, ouvrez **SQL Shell (psql)** ou pgAdmin et exécutez les mêmes commandes SQL.
-Avec Docker : `docker compose up -d` à la racine du projet fait tout ceci automatiquement.
+Les anciens fichiers PHP/PostgreSQL sont conservés dans le dépôt, mais l’application Livra ne les utilise plus. Les règles et le backend actifs sont ceux de Firebase ci-dessus.
 
-### 2.2 L’API (CodeIgniter 4)
+## Configuration Firebase
 
-```bash
-cd backend
-php spark serve          # l'API écoute sur http://localhost:8080
-```
+1. Créez un projet dans la console Firebase.
+2. Activez **Authentication > E-mail/Mot de passe**, **Cloud Firestore**, **Storage** et **Cloud Messaging**.
+3. Créez une application Web Firebase et copiez sa configuration dans `frontend/.env` (à partir de `.env.example`) :
 
-Vérification : <http://localhost:8080/api/plats> doit afficher la liste des plats en JSON.
-Les paramètres de connexion sont dans `backend/.env`.
+   ```dotenv
+   VITE_FIREBASE_API_KEY=...
+   VITE_FIREBASE_AUTH_DOMAIN=mon-projet.firebaseapp.com
+   VITE_FIREBASE_PROJECT_ID=mon-projet
+   VITE_FIREBASE_STORAGE_BUCKET=mon-projet.firebasestorage.app
+   VITE_FIREBASE_MESSAGING_SENDER_ID=...
+   VITE_FIREBASE_APP_ID=...
+   ```
 
-### 2.3 L’interface (Vue 3 + Vite)
+4. Pour Android, téléchargez `google-services.json` depuis les paramètres du projet Firebase et placez-le dans `frontend/android/app/google-services.json` après l’ajout de la plateforme Android.
+5. Connectez la CLI Firebase au projet avec `firebase login` puis `firebase use --add`. Ne publiez pas de fichier `.env` contenant la configuration de votre projet.
 
-Dans un **second terminal** :
+## Lancer l’interface
 
 ```bash
 cd frontend
-npm install              # une seule fois
-npm run dev              # l'interface s'ouvre sur http://localhost:5173
+npm install
+cp .env.example .env
+# Remplir ensuite les valeurs Firebase dans .env
+npm run dev
 ```
 
-Les deux serveurs doivent tourner en même temps.
+Sans configuration Firebase, l’application affiche un message explicite au lieu d’utiliser des données fictives.
 
-## 3. Organisation du code
+## Déployer les règles et notifications
 
-```
-gargote/
-├── database/
-│   ├── 01_schema.sql              création des tables
-│   ├── 02_donnees.sql             données de démonstration
-│   └── reset.sh                   recrée la base : ./reset.sh 2 = niveaux 0 à 2
-│
-├── backend/                       API REST — CodeIgniter 4
-│   ├── .env                       connexion à PostgreSQL
-│   └── app/
-│       ├── Config/Routes.php      la liste des URL de l'API
-│       ├── Controllers/Api/       reçoivent la requête, renvoient du JSON
-│       │   ├── ApiController.php  classe mère (format des erreurs)
-│       │   ├── Categories.php
-│       │   ├── Plats.php
-│       │   └── Commandes.php
-│       ├── Models/                accès aux tables + règles de validation
-│       ├── Services/              CODE MÉTIER (règles de gestion)
-│       │   └── CommandeService.php
-│       ├── Validation/
-│       │   └── GargoteRules.php   règles de validation maison
-│       └── Exceptions/
-│           └── RegleMetierException.php
-│
-└── frontend/                      interface — Vue 3
-    ├── vite.config.js             redirige /api vers le port 8080
-    └── src/
-        ├── api.js                 TOUS les appels à l'API passent par ici
-        ├── style.css              l'unique feuille de style
-        ├── App.vue                en-tête + onglets
-        ├── utils/format.js        formatage des montants et des dates
-        ├── views/                 un fichier par écran (onglet)
-        └── components/            morceaux d'interface réutilisables
+Depuis la racine du projet, avec la CLI Firebase installée et le projet sélectionné :
+
+```bash
+cd backend/functions
+npm install
+cd ../..
+firebase deploy --only functions,firestore:rules,storage
 ```
 
-### Qui fait quoi ?
+Les Cloud Functions sont déployées en `europe-west1`. Le déploiement de fonctions peut nécessiter le forfait Firebase Blaze. Les jetons FCM des appareils sont enregistrés dans `users/{uid}` ; les notifications sont envoyées aux appareils inscrits de l’équipe.
 
-| Couche | Rôle | On y met… | On n’y met pas… |
-|---|---|---|---|
-| Base de données | Garantir que les données restent cohérentes | clés, `NOT NULL`, `CHECK`, `UNIQUE` | de la logique d’affichage |
-| Modèle | Lire et écrire une table | requêtes, champs autorisés, validation des champs | des règles qui concernent plusieurs tables |
-| Service | Appliquer les règles de gestion | « une table ne peut avoir qu’une commande ouverte » | du code HTTP |
-| Contrôleur | Traduire HTTP ↔ PHP | lecture de la requête, choix du code de réponse | des requêtes SQL, des règles métier |
-| `api.js` | Parler à l’API | une fonction par route | de l’affichage |
-| Composant Vue | Afficher et réagir | état local, événements | des `fetch()` directs |
+## Générer l’APK Android
 
-## 4. L’API
+Un JDK et Android Studio avec le SDK Android sont nécessaires.
 
-Toutes les réponses sont en JSON. Toutes les erreurs ont la même forme :
-
-```json
-{ "message": "Données invalides.", "errors": { "prix": "Le prix est obligatoire." } }
+```bash
+cd frontend
+npm install
+npx cap add android       # une seule fois
+npm run android:sync      # construit dist/ et synchronise Android
+npm run android:open      # ouvre le projet dans Android Studio
 ```
 
-| Méthode | URL | Rôle | Codes |
-|---|---|---|---|
-| GET | `/api/categories` | liste des catégories | 200 |
-| GET | `/api/plats` | liste des plats (`?categorie=2` pour filtrer) | 200 |
-| GET | `/api/plats/{id}` | un plat | 200, 404 |
-| POST | `/api/plats` | créer un plat | 201, 422 |
-| PUT | `/api/plats/{id}` | modifier un plat | 200, 404, 422 |
-| DELETE | `/api/plats/{id}` | supprimer un plat | 200, 404, 409 |
-| GET | `/api/commandes` | liste des commandes avec leur total | 200 |
-| GET | `/api/commandes/{id}` | une commande et ses lignes | 200, 404 |
-| POST | `/api/commandes` | créer une commande | 201, 422 |
+Dans Android Studio, utilisez **Build > Build Bundle(s) / APK(s) > Build APK(s)**. Le fichier APK de débogage est généré dans `frontend/android/app/build/outputs/apk/debug/`.
 
-### Les codes HTTP utilisés
+## Modèle de données Firestore
 
-| Code | Sens | Exemple |
-|---|---|---|
-| 200 | OK | lecture, modification |
-| 201 | Créé | nouveau plat |
-| 404 | Introuvable | `/api/plats/999` |
-| 409 | Conflit avec l’état actuel | supprimer un plat déjà commandé |
-| 422 | Données invalides | prix vide, commande sans plat |
-| 500 | Erreur du serveur | **ne devrait jamais arriver** : c’est un bug à corriger |
-
-## 5. Règles de travail
-
-1. **Un commit par tâche**;, avec un message clair : `niveau 1 – 1.4 : validation du prix`.
-2. Chaque niveau produit **deux scripts SQL** dans `database/` : `niveauN_schema.sql` (modifications de structure) et `niveauN_donnees.sql` (données de test). Ils doivent s’exécuter **à la suite** des scripts précédents, sans erreur : `./reset.sh 2` recrée la base et enchaîne les niveaux 1 et 2. Sous Windows, exécutez les fichiers un par un dans le même ordre avec psql ou pgAdmin.
-3. On ne modifie pas `01_schema.sql` ni `02_donnees.sql` : on écrit des scripts de **migration** (`ALTER TABLE…`), comme sur une base en production.
-4. Une erreur 500 n’est jamais acceptable. Toute donnée invalide doit produire un 422 ou un 409 avec un message compréhensible par Bao.
-5. Testez chaque route avec `curl` ou Thunder Client **avant** de l’utiliser dans Vue.
-
-## 6. Problèmes fréquents
-
-| Symptôme | Cause probable |
-|---|---|
-| `invalid value for parameter "client_encoding": "utf8mb4"` | ligne `database.default.charset = utf8` absente du `.env` |
-| `Unable to connect to the database` | PostgreSQL arrêté, ou mot de passe différent dans `.env` |
-| `could not find driver` | extension `pgsql` non activée dans `php.ini` |
-| L’interface affiche « Le serveur ne répond pas » | `php spark serve` n’est pas lancé |
-| Un champ ajouté en base n’est jamais enregistré | il manque dans `$allowedFields` du modèle |
-| Une colonne booléenne arrive en `"t"` / `"f"` | il manque le `$casts` correspondant dans le modèle |
-| `{"nom": "Le champ nom doit contenir une valeur unique."}` alors qu’on modifie le plat lui-même | la règle `is_unique` n’ignore pas l’enregistrement en cours : `is_unique[plat.nom,id,{id}]` |
+Une livraison dans `deliveries/{id}` contient `clientName`, `phone`, `address`, `notes`, `amount`, `status`, `createdBy`, les dates de création/mise à jour, et les champs de preuve photo. Les règles Firestore limitent les transitions de statut et exigent une preuve avant le statut `delivered`. Les règles Storage limitent les preuves à des images de 5 Mo maximum.
